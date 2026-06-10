@@ -281,6 +281,12 @@ input:focus {
   color: var(--muted);
 }
 
+.warning-inline {
+  margin-top: 12px;
+  border-color: rgba(232, 189, 84, 0.45);
+  color: var(--warning);
+}
+
 .skeleton {
   position: relative;
   overflow: hidden;

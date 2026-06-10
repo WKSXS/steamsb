@@ -149,7 +149,7 @@ async function selectApp(appId) {
 function renderAppDetail(data) {
   const app = data.app;
   if (!app) {
-    elements.detailPanel.innerHTML = '<div class="empty-state"><strong>没有可用详情</strong><span>Steam 商店暂时没有返回这个 AppID 的详情。</span></div>';
+    elements.detailPanel.innerHTML = `<div class="empty-state"><strong>没有可用详情</strong><span>${escapeHtml(data.warning || 'Steam 商店暂时没有返回这个 AppID 的详情。')}</span></div>`;
     return;
   }
 
@@ -172,6 +172,7 @@ function renderAppDetail(data) {
           ${platformPills(app.platforms)}
           ${app.genres.map((genre) => `<span class="pill">${escapeHtml(genre)}</span>`).join('')}
         </div>
+        ${data.warning ? `<div class="empty-inline warning-inline">${escapeHtml(data.warning)}</div>` : ''}
         <div class="metric-grid">
           <div class="metric"><span>当前在线</span><strong>${formatNumber(data.players?.current || 0)}</strong></div>
           <div class="metric"><span>总体评价</span><strong>${escapeHtml(data.reviews?.description || '暂无')}</strong></div>

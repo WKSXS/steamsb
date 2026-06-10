@@ -87,12 +87,35 @@ chown -R www:www data
 
 第二版不需要 `node server.mjs`，也不需要 `systemctl restart steamsb`。
 
+## 故障排查
+
+如果页面没有任何 Steam 数据，优先检查接口：
+
+```bash
+cd /www/wwwroot/steamsb.com
+php -l api.php
+curl -i "https://steamsb.com/api.php?action=health"
+curl -i "https://steamsb.com/api.php?action=diagnose"
+```
+
+重点看：
+
+- `phpVersion` 是否为 7.4 或更高。
+- `curlLoaded` 是否为 `true`。
+- `dataWritable` 是否为 `true`。
+- `upstream.steamStoreSearch.ok` 是否为 `true`。
+
+如果 `curlLoaded=false`，需要安装或启用 PHP cURL。宝塔面板可在 PHP 管理里安装 `curl` 扩展。
+
+如果 Steam 上游检测失败，说明服务器本身无法访问 Steam 接口。需要更换可访问 Steam 的服务器网络，或给服务器配置可访问 Steam 的代理出口。
+
 ## 可选历史低价数据
 
 `.env` 中可以填写：
 
 ```env
 SITE_ORIGIN=https://steamsb.com
+DEBUG=0
 ITAD_API_KEY=
 ```
 

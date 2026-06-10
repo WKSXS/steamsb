@@ -21,6 +21,14 @@ try {
             ]);
             break;
 
+        case 'health':
+            json_response(200, get_health(false));
+            break;
+
+        case 'diagnose':
+            json_response(200, get_health(true));
+            break;
+
         case 'featured':
             json_response(200, get_featured());
             break;
@@ -41,7 +49,37 @@ try {
             json_response(404, ['error' => '接口不存在']);
     }
 } catch (Throwable $error) {
-    json_response(500, ['error' => '服务暂时不可用，请稍后重试']);
+    $payload = ['error' => '服务暂时不可用，请稍后重试'];
+    if (env_value('DEBUG') === '1') {
+        $payload['detail'] = $error->getMessage();
+    }
+    json_response(500, $payload);
+}
+
+function get_health(bool $withUpstream): array
+{
+    $dataDir = __DIR__ . '/data/price-history';
+    ensure_directory($dataDir);
+
+    $payload = [
+        'ok' => true,
+        'phpVersion' => PHP_VERSION,
+        'curlLoaded' => function_exists('curl_init'),
+        'dataDir' => $dataDir,
+        'dataWritable' => is_writable($dataDir),
+        'hasItadKey' => env_value('ITAD_API_KEY') !== '',
+        'debug' => env_value('DEBUG') === '1',
+    ];
+
+    if ($withUpstream) {
+        $payload['upstream'] = [
+            'steamStoreSearch' => http_probe('https://store.steampowered.com/api/storesearch/?term=portal&cc=CN&l=schinese'),
+            'steamAppDetails' => http_probe('https://store.steampowered.com/api/appdetails?appids=730&cc=CN&l=schinese'),
+            'steamWebApiPlayers' => http_probe('http://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/?appid=730'),
+        ];
+    }
+
+    return $payload;
 }
 
 function get_featured(): array
@@ -145,11 +183,21 @@ function get_app_bundle(?int $directAppId = null, ?string $directCountry = null,
         json_response(400, ['error' => '请输入有效 AppID']);
     }
 
-    $details = get_app_details($appId, $country, $language);
+    $warning = null;
+    try {
+        $details = get_app_details($appId, $country, $language);
+    } catch (Throwable $error) {
+        $details = null;
+        $warning = env_value('DEBUG') === '1'
+            ? 'Steam 商店详情请求失败：' . $error->getMessage()
+            : 'Steam 商店详情请求失败，请检查服务器到 Steam 的网络连通性。';
+    }
+
     $app = $details === null ? null : normalize_app_details($appId, $details);
     $priceHistory = $app === null ? empty_price_history() : build_price_history($app, $country, $trackPrice);
 
     return [
+        'warning' => $warning,
         'app' => $app,
         'players' => safe_call(function () use ($appId) {
             return get_current_players($appId);
@@ -680,6 +728,44 @@ function http_request(string $url, bool $binary = false, ?string $postBody = nul
     return [
         'body' => (string) $body,
         'contentType' => $contentType,
+    ];
+}
+
+function http_probe(string $url): array
+{
+    if (!function_exists('curl_init')) {
+        return [
+            'ok' => false,
+            'status' => 0,
+            'error' => 'PHP cURL extension is not enabled',
+        ];
+    }
+
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS => 2,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 8,
+        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+        CURLOPT_HTTPHEADER => [
+            'Accept: application/json',
+            'Accept-Encoding: identity',
+            'User-Agent: SteamSB/2.1 (+https://steamsb.com)',
+        ],
+    ]);
+
+    $body = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $error = curl_error($ch);
+    curl_close($ch);
+
+    return [
+        'ok' => $body !== false && $status >= 200 && $status < 300,
+        'status' => $status,
+        'error' => $error,
+        'bytes' => is_string($body) ? strlen($body) : 0,
     ];
 }
 
