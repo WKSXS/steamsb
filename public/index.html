@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="SteamSB 是一个 Steam 便民工具站，支持游戏折扣搜索、AppID 数据聚合、SteamID 转换和自定义 ID 解析。" />
+    <title>SteamSB - Steam 工具站</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="SteamSB 首页">
+        <span class="brand-mark">SB</span>
+        <span>
+          <strong>SteamSB</strong>
+          <small>Steam 工具站</small>
+        </span>
+      </a>
+      <nav class="topnav" aria-label="主导航">
+        <a href="#deals">折扣</a>
+        <a href="#app-tool">AppID</a>
+        <a href="#steamid-tool">SteamID</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="workspace">
+        <div class="tool-panel" id="app-tool">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">游戏查询</p>
+              <h1>查价格、在线人数、成就和新闻</h1>
+            </div>
+            <div class="region-row" aria-label="区域和语言">
+              <label>
+                区服
+                <select id="countrySelect">
+                  <option value="CN">CN</option>
+                  <option value="US">US</option>
+                  <option value="HK">HK</option>
+                  <option value="JP">JP</option>
+                  <option value="KR">KR</option>
+                </select>
+              </label>
+              <label>
+                语言
+                <select id="languageSelect">
+                  <option value="schinese">简中</option>
+                  <option value="english">English</option>
+                  <option value="tchinese">繁中</option>
+                  <option value="japanese">日本語</option>
+                  <option value="koreana">한국어</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <form class="search-form" id="searchForm">
+            <input id="searchInput" name="q" type="search" value="黑神话 悟空" autocomplete="off" placeholder="输入游戏名或 AppID，例如 730" />
+            <button type="submit" title="搜索">搜索</button>
+          </form>
+
+          <div class="filter-row" aria-label="搜索筛选">
+            <label>
+              最低折扣
+              <input id="discountFilter" type="range" min="0" max="90" step="10" value="0" />
+              <span id="discountValue">0%</span>
+            </label>
+            <label class="checkbox-label">
+              <input id="freeOnlyFilter" type="checkbox" />
+              只看免费
+            </label>
+          </div>
+
+          <div class="status-line" id="searchStatus">正在准备工具台...</div>
+          <div class="result-list" id="searchResults" aria-live="polite"></div>
+        </div>
+
+        <aside class="detail-panel" id="detailPanel" aria-live="polite">
+          <div class="empty-state">
+            <strong>选择一个游戏查看详情</strong>
+            <span>支持当前在线人数、评价概览、热门成就和最近新闻。</span>
+          </div>
+        </aside>
+      </section>
+
+      <section class="steamid-section" id="steamid-tool">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">账号工具</p>
+            <h2>SteamID 转换器</h2>
+          </div>
+          <span id="apiKeyBadge" class="badge">检测中</span>
+        </div>
+
+        <form class="id-form" id="steamIdForm">
+          <input id="steamIdInput" type="text" placeholder="SteamID64、STEAM_0:1:xxxx、[U:1:xxxx] 或个人主页链接" />
+          <button type="submit" title="解析">解析</button>
+        </form>
+
+        <div class="id-grid" id="steamIdResult"></div>
+      </section>
+
+      <section class="deals-section" id="deals">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">商店速览</p>
+            <h2>当前值得看的 Steam 列表</h2>
+          </div>
+          <button class="ghost-button" id="refreshDeals" type="button" title="刷新折扣">刷新</button>
+        </div>
+        <div class="deal-tabs" id="dealTabs"></div>
+        <div class="deal-grid" id="dealGrid" aria-live="polite"></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>SteamSB 仅聚合公开数据，购买与账号操作请回到 Steam 官方页面完成。</span>
+      <a href="https://store.steampowered.com/" target="_blank" rel="noreferrer">Steam 商店</a>
+    </footer>
+
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

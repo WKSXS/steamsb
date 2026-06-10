@@ -1,0 +1,14 @@
+[Unit]
+Description=SteamSB
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/var/www/steamsb
+ExecStart=/usr/bin/node /var/www/steamsb/server.mjs
+Restart=always
+RestartSec=5
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target
