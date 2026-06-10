@@ -1,4 +1,6 @@
 .env
+data/price-history/*.json
+!data/price-history/.gitkeep
 node_modules/
 npm-debug.log*
 yarn-debug.log*

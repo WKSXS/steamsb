@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="SteamSB 是一个 Steam 便民工具站，支持游戏折扣搜索、AppID 数据聚合、SteamID 转换和自定义 ID 解析。" />
-    <title>SteamSB - Steam 工具站</title>
+    <meta name="description" content="SteamSB 提供 Steam 游戏搜索、折扣筛选、AppID 详情、在线人数、评价和价格历史查询。" />
+    <title>SteamSB - Steam 便民工具</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -13,23 +13,23 @@
         <span class="brand-mark">SB</span>
         <span>
           <strong>SteamSB</strong>
-          <small>Steam 工具站</small>
+          <small>Steam 便民工具</small>
         </span>
       </a>
       <nav class="topnav" aria-label="主导航">
+        <a href="#app-tool">查询</a>
         <a href="#deals">折扣</a>
-        <a href="#app-tool">AppID</a>
-        <a href="#steamid-tool">SteamID</a>
+        <a href="#history">价格</a>
       </nav>
     </header>
 
     <main>
-      <section class="workspace">
-        <div class="tool-panel" id="app-tool">
+      <section class="workspace" id="app-tool">
+        <div class="tool-panel">
           <div class="panel-head">
             <div>
-              <p class="eyebrow">游戏查询</p>
-              <h1>查价格、在线人数、成就和新闻</h1>
+              <p class="eyebrow">Steam 查询</p>
+              <h1>游戏价格、在线人数和历史低价</h1>
             </div>
             <div class="region-row" aria-label="区域和语言">
               <label>
@@ -78,27 +78,10 @@
 
         <aside class="detail-panel" id="detailPanel" aria-live="polite">
           <div class="empty-state">
-            <strong>选择一个游戏查看详情</strong>
-            <span>支持当前在线人数、评价概览、热门成就和最近新闻。</span>
+            <strong>选择游戏查看详情</strong>
+            <span>详情数据由服务器代请求并返回。</span>
           </div>
         </aside>
-      </section>
-
-      <section class="steamid-section" id="steamid-tool">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">账号工具</p>
-            <h2>SteamID 转换器</h2>
-          </div>
-          <span id="apiKeyBadge" class="badge">检测中</span>
-        </div>
-
-        <form class="id-form" id="steamIdForm">
-          <input id="steamIdInput" type="text" placeholder="SteamID64、STEAM_0:1:xxxx、[U:1:xxxx] 或个人主页链接" />
-          <button type="submit" title="解析">解析</button>
-        </form>
-
-        <div class="id-grid" id="steamIdResult"></div>
       </section>
 
       <section class="deals-section" id="deals">
@@ -115,7 +98,7 @@
     </main>
 
     <footer class="footer">
-      <span>SteamSB 仅聚合公开数据，购买与账号操作请回到 Steam 官方页面完成。</span>
+      <span>SteamSB 聚合公开数据，购买与账号操作请回到 Steam 官方页面完成。</span>
       <a href="https://store.steampowered.com/" target="_blank" rel="noreferrer">Steam 商店</a>
     </footer>
 

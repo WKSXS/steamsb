@@ -17,10 +17,6 @@ const elements = {
   searchStatus: document.querySelector('#searchStatus'),
   searchResults: document.querySelector('#searchResults'),
   detailPanel: document.querySelector('#detailPanel'),
-  steamIdForm: document.querySelector('#steamIdForm'),
-  steamIdInput: document.querySelector('#steamIdInput'),
-  steamIdResult: document.querySelector('#steamIdResult'),
-  apiKeyBadge: document.querySelector('#apiKeyBadge'),
   refreshDeals: document.querySelector('#refreshDeals'),
   dealTabs: document.querySelector('#dealTabs'),
   dealGrid: document.querySelector('#dealGrid')
@@ -54,21 +50,14 @@ function bindEvents() {
     loadFeatured();
     runSearch();
   });
-
-  elements.steamIdForm.addEventListener('submit', (event) => {
-    event.preventDefault();
-    resolveSteamId();
-  });
-
   elements.refreshDeals.addEventListener('click', loadFeatured);
 }
 
 async function loadConfig() {
   try {
-    state.config = await api('/api/config');
-    elements.apiKeyBadge.textContent = state.config.hasSteamApiKey ? '已启用 API Key' : '未配置 API Key';
+    state.config = await api('config');
   } catch {
-    elements.apiKeyBadge.textContent = '配置读取失败';
+    state.config = { hasItadKey: false };
   }
 }
 
@@ -84,7 +73,7 @@ async function runSearch() {
   elements.searchResults.innerHTML = skeletonRows(4);
 
   try {
-    const data = await api(`/api/search?q=${encodeURIComponent(query)}&${localeQuery()}`);
+    const data = await api('search', { q: query, ...localeParams() });
     state.searchItems = data.items || [];
     elements.searchStatus.textContent = data.warning
       ? data.warning
@@ -127,7 +116,9 @@ function renderResultCard(item) {
   const activeClass = String(state.selectedAppId) === String(item.id) ? ' is-active' : '';
   return `
     <article class="result-card${activeClass}">
-      <img src="${escapeAttr(item.image || fallbackImage(item.id))}" alt="${escapeAttr(item.name)}" loading="lazy">
+      <button class="cover-button" type="button" data-app-id="${item.id}" title="查看详情">
+        <img src="${escapeAttr(item.image || fallbackImage(item.id))}" alt="${escapeAttr(item.name)}" loading="lazy">
+      </button>
       <div class="result-body">
         <div class="result-title">${escapeHtml(item.name)}</div>
         <div class="meta-row">
@@ -145,10 +136,10 @@ function renderResultCard(item) {
 async function selectApp(appId) {
   state.selectedAppId = appId;
   renderSearchResults();
-  elements.detailPanel.innerHTML = '<div class="empty-state"><strong>正在加载详情</strong><span>正在聚合价格、在线人数、新闻和评价。</span></div>';
+  elements.detailPanel.innerHTML = '<div class="empty-state"><strong>正在加载详情</strong><span>请求由服务器完成。</span></div>';
 
   try {
-    const data = await api(`/api/app/${appId}?${localeQuery()}`);
+    const data = await api('app', { id: appId, ...localeParams() });
     renderAppDetail(data);
   } catch (error) {
     elements.detailPanel.innerHTML = `<div class="empty-state"><strong>详情读取失败</strong><span>${escapeHtml(error.message)}</span></div>`;
@@ -184,12 +175,51 @@ function renderAppDetail(data) {
         <div class="metric-grid">
           <div class="metric"><span>当前在线</span><strong>${formatNumber(data.players?.current || 0)}</strong></div>
           <div class="metric"><span>总体评价</span><strong>${escapeHtml(data.reviews?.description || '暂无')}</strong></div>
-          <div class="metric"><span>发行日期</span><strong>${escapeHtml(app.releaseDate || '未知')}</strong></div>
+          <div class="metric" id="history"><span>历史最低</span><strong>${formatLowest(data.priceHistory)}</strong></div>
         </div>
+        ${renderPriceHistory(data.priceHistory, app.price)}
         ${renderAchievements(data.achievements || [])}
         ${renderNews(data.news || [])}
       </div>
     </article>
+  `;
+}
+
+function renderPriceHistory(history, currentPrice) {
+  const points = history?.points || [];
+  const sourceLabel = history?.label || '暂无价格历史';
+
+  if (!points.length) {
+    return `
+      <section class="detail-block">
+        <div class="block-title-row">
+          <h3>价格波动</h3>
+          <span>${escapeHtml(sourceLabel)}</span>
+        </div>
+        <div class="empty-inline">暂无可展示的价格记录。</div>
+      </section>
+    `;
+  }
+
+  const max = Math.max(...points.map((point) => Number(point.final || 0)), Number(currentPrice?.final || 0), 1);
+  return `
+    <section class="detail-block">
+      <div class="block-title-row">
+        <h3>价格波动</h3>
+        <span>${escapeHtml(sourceLabel)}</span>
+      </div>
+      <div class="price-chart">
+        ${points.map((point) => {
+          const height = Math.max(12, Math.round((Number(point.final || 0) / max) * 100));
+          return `
+            <div class="price-bar" title="${escapeAttr(formatDateTime(point.time))} · ${escapeAttr(formatPrice(point.final, point.currency))}">
+              <span style="height:${height}%"></span>
+              <small>${escapeHtml(formatShortDate(point.time))}</small>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </section>
   `;
 }
 
@@ -206,9 +236,9 @@ function renderAchievements(items) {
           <div class="bar-item">
             <div class="bar-top">
               <span>${escapeHtml(item.name)}</span>
-              <strong>${item.percent.toFixed(1)}%</strong>
+              <strong>${Number(item.percent || 0).toFixed(1)}%</strong>
             </div>
-            <div class="bar-track"><div class="bar-fill" style="width: ${Math.min(item.percent, 100)}%"></div></div>
+            <div class="bar-track"><div class="bar-fill" style="width: ${Math.min(Number(item.percent || 0), 100)}%"></div></div>
           </div>
         `).join('')}
       </div>
@@ -236,56 +266,12 @@ function renderNews(items) {
   `;
 }
 
-async function resolveSteamId() {
-  const input = elements.steamIdInput.value.trim();
-  if (!input) {
-    elements.steamIdResult.innerHTML = '<div class="id-item"><span>提示</span><code>请输入需要解析的 SteamID。</code></div>';
-    return;
-  }
-
-  elements.steamIdResult.innerHTML = '<div class="id-item"><span>状态</span><code>正在解析...</code></div>';
-
-  try {
-    const data = await api(`/api/steamid/resolve?input=${encodeURIComponent(input)}`);
-    renderSteamId(data);
-  } catch (error) {
-    elements.steamIdResult.innerHTML = `<div class="id-item"><span>错误</span><code>${escapeHtml(error.message)}</code></div>`;
-  }
-}
-
-function renderSteamId(data) {
-  if (!data.resolved) {
-    elements.steamIdResult.innerHTML = `<div class="id-item"><span>结果</span><code>${escapeHtml(data.message || '解析失败')}</code></div>`;
-    return;
-  }
-
-  const rows = [
-    ['SteamID64', data.steamId64],
-    ['Account ID', data.accountId],
-    ['Steam2', data.steam2],
-    ['Steam3', data.steam3],
-    ['个人主页', `<a href="${escapeAttr(data.profileUrl)}" target="_blank" rel="noreferrer">${escapeHtml(data.profileUrl)}</a>`],
-    ['Steam 协议', data.steamUrl]
-  ];
-
-  if (data.profile?.personaName) {
-    rows.unshift(['昵称', data.profile.personaName]);
-  }
-
-  elements.steamIdResult.innerHTML = rows.map(([label, value]) => `
-    <div class="id-item">
-      <span>${escapeHtml(label)}</span>
-      <code>${String(value).startsWith('<a') ? value : escapeHtml(value)}</code>
-    </div>
-  `).join('');
-}
-
 async function loadFeatured() {
   elements.dealGrid.innerHTML = skeletonCards(8);
   elements.dealTabs.innerHTML = '';
 
   try {
-    const data = await api(`/api/featured?${localeQuery()}`);
+    const data = await api('featured', localeParams());
     state.dealGroups = data.groups || [];
     state.activeDealGroup = 0;
     renderDealTabs();
@@ -319,22 +305,37 @@ function renderDeals() {
   }
 
   elements.dealGrid.innerHTML = group.items.map((item) => `
-    <a class="deal-card" href="${escapeAttr(item.storeUrl)}" target="_blank" rel="noreferrer">
-      <img src="${escapeAttr(item.image || fallbackImage(item.id))}" alt="${escapeAttr(item.name)}" loading="lazy">
+    <article class="deal-card">
+      <button class="deal-cover-button" type="button" data-app-id="${item.id}" title="查看详情">
+        <img src="${escapeAttr(item.image || fallbackImage(item.id))}" alt="${escapeAttr(item.name)}" loading="lazy">
+      </button>
       <div class="deal-card-body">
         <strong>${escapeHtml(item.name)}</strong>
         <div class="meta-row">${pricePill(item.price)}${platformPills(item.platforms)}</div>
       </div>
-    </a>
+    </article>
   `).join('');
+
+  elements.dealGrid.querySelectorAll('[data-app-id]').forEach((button) => {
+    button.addEventListener('click', () => {
+      selectApp(button.dataset.appId);
+      document.querySelector('#app-tool').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
 }
 
-function localeQuery() {
-  return `cc=${encodeURIComponent(elements.country.value)}&lang=${encodeURIComponent(elements.language.value)}`;
+function localeParams() {
+  return {
+    cc: elements.country.value,
+    lang: elements.language.value
+  };
 }
 
-async function api(path) {
-  const response = await fetch(path, { headers: { Accept: 'application/json' } });
+async function api(action, params = {}) {
+  const searchParams = new URLSearchParams({ action, ...params });
+  const response = await fetch(`/api.php?${searchParams.toString()}`, {
+    headers: { Accept: 'application/json' }
+  });
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
@@ -371,10 +372,20 @@ function platformPills(platforms = {}) {
     .join('');
 }
 
+function formatLowest(history) {
+  const lowest = history?.lowest;
+  if (!lowest) {
+    return '暂无';
+  }
+
+  return `${formatPrice(lowest.final, lowest.currency)} · ${formatShortDate(lowest.time)}`;
+}
+
 function formatPrice(value, currency = 'CNY') {
+  const safeCurrency = currency || 'CNY';
   return new Intl.NumberFormat('zh-CN', {
     style: 'currency',
-    currency,
+    currency: safeCurrency,
     maximumFractionDigits: 2
   }).format(Number(value || 0) / 100);
 }
@@ -392,6 +403,31 @@ function formatDate(value) {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit'
+  }).format(new Date(value));
+}
+
+function formatShortDate(value) {
+  if (!value) {
+    return '未知';
+  }
+
+  return new Intl.DateTimeFormat('zh-CN', {
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date(value));
+}
+
+function formatDateTime(value) {
+  if (!value) {
+    return '未知时间';
+  }
+
+  return new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
   }).format(new Date(value));
 }
 
@@ -421,7 +457,7 @@ function skeletonCards(count) {
 }
 
 function fallbackImage(appId) {
-  return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`;
+  return `/api.php?action=image&src=${encodeURIComponent(`https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`)}`;
 }
 
 function escapeHtml(value) {
