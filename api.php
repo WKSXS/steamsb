@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+ini_set('display_errors', '0');
+
 load_env(__DIR__ . '/.env');
 
 $action = param('action', '');
@@ -826,17 +828,40 @@ function load_env(string $file): void
         $key = trim($key);
         $value = trim($value, " \t\n\r\0\x0B\"'");
 
-        if ($key !== '' && getenv($key) === false) {
-            putenv($key . '=' . $value);
+        if ($key !== '' && env_value($key) === '') {
             $_ENV[$key] = $value;
+            $_SERVER[$key] = $value;
+
+            if (!is_function_disabled('putenv')) {
+                putenv($key . '=' . $value);
+            }
         }
     }
 }
 
 function env_value(string $key): string
 {
+    if (isset($_ENV[$key])) {
+        return (string) $_ENV[$key];
+    }
+
+    if (isset($_SERVER[$key])) {
+        return (string) $_SERVER[$key];
+    }
+
     $value = getenv($key);
     return $value === false ? '' : (string) $value;
+}
+
+function is_function_disabled(string $functionName): bool
+{
+    $disabled = ini_get('disable_functions');
+    if (!is_string($disabled) || $disabled === '') {
+        return false;
+    }
+
+    $functions = array_map('trim', explode(',', strtolower($disabled)));
+    return in_array(strtolower($functionName), $functions, true);
 }
 
 function json_response(int $status, array $payload): void
