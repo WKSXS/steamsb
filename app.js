@@ -4,16 +4,15 @@ const state = {
   recommendItems: [],
   promoItems: [],
   upcomingItems: [],
-  ranking: {
-    sales: [],
-    popular: [],
-    wish: []
-  },
+  ranking: [],
   activeHero: 0,
-  activeRank: 'sales',
   searchItems: [],
-  selectedAppId: null,
-  heroTimer: null
+  heroTimer: null,
+  touchStartX: 0,
+  currentDetail: null,
+  activeMedia: 0,
+  currentListType: null,
+  currentListPage: 1
 };
 
 const elements = {
@@ -27,7 +26,6 @@ const elements = {
   rankingList: document.querySelector('#rankingList'),
   searchPanel: document.querySelector('#searchPanel'),
   openSearch: document.querySelector('#openSearch'),
-  bottomSearch: document.querySelector('#bottomSearch'),
   closeSearch: document.querySelector('#closeSearch'),
   searchForm: document.querySelector('#searchForm'),
   searchInput: document.querySelector('#searchInput'),
@@ -37,7 +35,13 @@ const elements = {
   searchStatus: document.querySelector('#searchStatus'),
   searchResults: document.querySelector('#searchResults'),
   detailView: document.querySelector('#detailView'),
-  detailContent: document.querySelector('#detailContent')
+  detailContent: document.querySelector('#detailContent'),
+  listView: document.querySelector('#listView'),
+  closeList: document.querySelector('#closeList'),
+  listTitle: document.querySelector('#listTitle'),
+  listSubtitle: document.querySelector('#listSubtitle'),
+  listContent: document.querySelector('#listContent'),
+  pagination: document.querySelector('#pagination')
 };
 
 init();
@@ -57,8 +61,8 @@ async function init() {
 
 function bindEvents() {
   elements.openSearch.addEventListener('click', openSearchPanel);
-  elements.bottomSearch.addEventListener('click', openSearchPanel);
   elements.closeSearch.addEventListener('click', closeSearchPanel);
+  elements.closeList.addEventListener('click', closeListView);
   elements.searchPanel.addEventListener('click', (event) => {
     if (event.target === elements.searchPanel) {
       closeSearchPanel();
@@ -77,27 +81,33 @@ function bindEvents() {
   elements.freeOnlyFilter.addEventListener('change', renderSearchResults);
 
   document.querySelectorAll('[data-scroll-target]').forEach((button) => {
-    button.addEventListener('click', () => scrollToTarget(button.dataset.scrollTarget));
-  });
-
-  document.querySelectorAll('[data-search-value]').forEach((button) => {
     button.addEventListener('click', () => {
-      elements.searchInput.value = button.dataset.searchValue || '';
-      openSearchPanel();
-      runSearch();
+      closeDetail(false);
+      closeListView();
+      scrollToTarget(button.dataset.scrollTarget);
     });
   });
 
-  elements.rankingTabs.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-rank-key]');
-    if (!button) {
-      return;
-    }
+  document.querySelectorAll('[data-open-list]').forEach((button) => {
+    button.addEventListener('click', () => openListView(button.dataset.openList));
+  });
 
-    state.activeRank = button.dataset.rankKey;
-    renderRankingTabs();
-    renderRankingList();
-    bindGameButtons(elements.rankingList);
+  elements.heroCarousel.addEventListener('touchstart', (event) => {
+    state.touchStartX = event.touches[0]?.clientX || 0;
+  }, { passive: true });
+
+  elements.heroCarousel.addEventListener('touchend', (event) => {
+    const endX = event.changedTouches[0]?.clientX || 0;
+    const distance = endX - state.touchStartX;
+    if (Math.abs(distance) > 44) {
+      moveHero(distance > 0 ? -1 : 1);
+    }
+  });
+
+  window.addEventListener('popstate', () => {
+    if (elements.detailView.classList.contains('is-open')) {
+      closeDetail(false);
+    }
   });
 }
 
@@ -109,16 +119,10 @@ function buildHomeData(groups) {
   const comingSoon = uniqueItems(state.groups.coming_soon || []);
 
   state.promoItems = specials;
-  state.heroItems = specials.slice(0, 5);
-  if (state.heroItems.length < 5) {
-    state.heroItems = uniqueItems([...state.heroItems, ...topSellers]).slice(0, 5);
-  }
-
+  state.heroItems = uniqueItems([...specials.slice(0, 5), ...topSellers]).slice(0, 5);
   state.recommendItems = uniqueItems([...topSellers, ...specials, ...newReleases]).slice(0, 8);
   state.upcomingItems = comingSoon.slice(0, 8);
-  state.ranking.sales = uniqueItems([...topSellers, ...specials]).slice(0, 8);
-  state.ranking.popular = uniqueItems([...specials, ...topSellers]).sort((a, b) => discountOf(b) - discountOf(a)).slice(0, 8);
-  state.ranking.wish = uniqueItems([...comingSoon, ...newReleases, ...topSellers]).slice(0, 8);
+  state.ranking = uniqueItems([...topSellers, ...specials, ...newReleases]).slice(0, 8);
 }
 
 function renderHome() {
@@ -126,7 +130,6 @@ function renderHome() {
   renderRecommend();
   renderPromo();
   renderUpcoming();
-  renderRankingTabs();
   renderRankingList();
   bindGameButtons(document);
 }
@@ -159,7 +162,7 @@ function renderHero() {
   elements.heroCarousel.innerHTML = items.map((item, index) => `
     <button class="hero-card${index === state.activeHero ? ' is-active' : ''}" type="button" data-app-id="${item.id}">
       <img src="${escapeAttr(item.image || fallbackImage(item.id))}" alt="${escapeAttr(item.name)}">
-      <span class="hero-badge">${discountOf(item) ? `首发${discountOf(item)}折优惠` : '热门推荐'}</span>
+      <span class="hero-badge">${discountOf(item) ? `-${discountOf(item)}% 限时优惠` : '热门推荐'}</span>
       <strong>${escapeHtml(item.name)}</strong>
       <small>${metaText(item)}</small>
     </button>
@@ -178,45 +181,41 @@ function renderHero() {
   });
 
   clearInterval(state.heroTimer);
-  state.heroTimer = setInterval(() => {
-    state.activeHero = (state.activeHero + 1) % items.length;
-    renderHero();
-    bindGameButtons(elements.heroCarousel);
-  }, 4200);
+  state.heroTimer = setInterval(() => moveHero(1), 5200);
+}
+
+function moveHero(direction) {
+  const total = state.heroItems.length;
+  if (!total) {
+    return;
+  }
+
+  state.activeHero = (state.activeHero + direction + total) % total;
+  renderHero();
+  bindGameButtons(elements.heroCarousel);
 }
 
 function renderRecommend() {
-  const items = state.recommendItems;
-  elements.recommendGrid.innerHTML = items.length
-    ? items.map((item) => renderGameCard(item)).join('')
+  elements.recommendGrid.innerHTML = state.recommendItems.length
+    ? state.recommendItems.map((item) => renderGameCard(item)).join('')
     : '<div class="empty-state-card">暂无推荐游戏</div>';
 }
 
 function renderPromo() {
-  const items = state.promoItems;
-  const feature = items[0];
-
+  const feature = state.promoItems[0];
   elements.promoFeature.innerHTML = feature ? renderPromoFeature(feature) : '<div class="empty-state-card">暂无促销内容</div>';
-  elements.promoGrid.innerHTML = items.slice(1, 7).map((item) => renderGameCard(item)).join('');
+  elements.promoGrid.innerHTML = state.promoItems.slice(1, 7).map((item) => renderGameCard(item)).join('');
 }
 
 function renderUpcoming() {
-  const items = state.upcomingItems;
-  elements.upcomingGrid.innerHTML = items.length
-    ? items.slice(0, 4).map((item, index) => renderUpcomingCard(item, index)).join('')
+  elements.upcomingGrid.innerHTML = state.upcomingItems.length
+    ? state.upcomingItems.slice(0, 4).map((item, index) => renderUpcomingCard(item, index)).join('')
     : '<div class="empty-state-card">暂无即将上线游戏</div>';
 }
 
-function renderRankingTabs() {
-  elements.rankingTabs.querySelectorAll('[data-rank-key]').forEach((button) => {
-    button.classList.toggle('is-active', button.dataset.rankKey === state.activeRank);
-  });
-}
-
 function renderRankingList() {
-  const items = state.ranking[state.activeRank] || [];
-  elements.rankingList.innerHTML = items.length
-    ? items.map((item, index) => renderRankingItem(item, index)).join('')
+  elements.rankingList.innerHTML = state.ranking.length
+    ? state.ranking.map((item, index) => renderRankingItem(item, index)).join('')
     : '<div class="empty-state-card">暂无榜单数据</div>';
 }
 
@@ -225,7 +224,7 @@ function renderGameCard(item) {
     <article class="game-card">
       <button class="game-cover" type="button" data-app-id="${item.id}">
         <img src="${escapeAttr(item.image || fallbackImage(item.id))}" alt="${escapeAttr(item.name)}" loading="lazy">
-        ${discountOf(item) ? `<span class="coupon-tag">领券${discountText(item)}</span>` : ''}
+        ${discountOf(item) ? `<span class="coupon-tag">${item.isHistoricalLow ? '新史低' : `-${discountOf(item)}%`}</span>` : ''}
       </button>
       <button class="game-title" type="button" data-app-id="${item.id}">${escapeHtml(item.name)}</button>
       <div class="price-line">${priceLine(item.price)}</div>
@@ -238,8 +237,7 @@ function renderPromoFeature(item) {
   return `
     <button class="promo-hero" type="button" data-app-id="${item.id}">
       <img src="${escapeAttr(item.image || fallbackImage(item.id))}" alt="${escapeAttr(item.name)}">
-      <span class="history-tag">${discountOf(item) >= 60 ? '新史低' : '限时优惠'}</span>
-      <span class="play-button"></span>
+      <span class="history-tag">${discountOf(item) >= 70 ? '新史低' : '限时优惠'}</span>
       <div class="promo-info">
         <img src="${escapeAttr(item.image || fallbackImage(item.id))}" alt="">
         <div>
@@ -276,7 +274,7 @@ function renderRankingItem(item, index) {
         <button class="ranking-title" type="button" data-app-id="${item.id}">${escapeHtml(item.name)}</button>
         <div class="price-line">${priceLine(item.price)}</div>
       </div>
-      <div class="score-badge">${scoreText(item, index)}</div>
+      <div class="score-badge">${index + 1}</div>
     </article>
   `;
 }
@@ -285,6 +283,75 @@ function bindGameButtons(scope) {
   scope.querySelectorAll('[data-app-id]').forEach((button) => {
     button.addEventListener('click', () => openGameDetail(button.dataset.appId));
   });
+}
+
+async function openListView(type, page = 1) {
+  state.currentListType = type;
+  state.currentListPage = page;
+  elements.listView.classList.add('is-open');
+  elements.listView.setAttribute('aria-hidden', 'false');
+  elements.listTitle.textContent = type === 'epicFree' ? 'Epic 喜加一' : 'Steam 新史低';
+  elements.listSubtitle.textContent = '正在获取最新数据';
+  elements.listContent.innerHTML = skeletonCards(6, 'list-game-card');
+  elements.pagination.innerHTML = '';
+
+  try {
+    if (type === 'epicFree') {
+      const data = await api('epic-free', localeParams());
+      renderEpicFreeList(data.items || []);
+      return;
+    }
+
+    const data = await api('new-lows', { page, ...localeParams() });
+    renderNewLowsList(data);
+  } catch (error) {
+    elements.listSubtitle.textContent = '读取失败';
+    elements.listContent.innerHTML = `<div class="empty-state-card">${escapeHtml(error.message)}</div>`;
+  }
+}
+
+function renderNewLowsList(data) {
+  const items = data.items || [];
+  elements.listSubtitle.textContent = `第 ${data.page} / ${data.totalPages} 页 · 共 ${data.total || 0} 款`;
+  elements.listContent.innerHTML = items.length
+    ? `<div class="list-grid">${items.map((item) => renderGameCard(item)).join('')}</div>`
+    : '<div class="empty-state-card">暂无新史低数据</div>';
+
+  elements.pagination.innerHTML = Array.from({ length: 5 }, (_, index) => {
+    const page = index + 1;
+    return `<button class="${page === data.page ? 'is-active' : ''}" type="button" data-page="${page}">${page}</button>`;
+  }).join('');
+
+  elements.pagination.querySelectorAll('[data-page]').forEach((button) => {
+    button.addEventListener('click', () => openListView('newLows', Number(button.dataset.page)));
+  });
+  bindGameButtons(elements.listContent);
+}
+
+function renderEpicFreeList(items) {
+  elements.listSubtitle.textContent = `当前限免 ${items.length} 款 · 数据来自 Epic 官方公开接口`;
+  elements.listContent.innerHTML = items.length
+    ? `<div class="epic-list">${items.map(renderEpicCard).join('')}</div>`
+    : '<div class="empty-state-card">当前没有检测到 Epic 限免游戏</div>';
+}
+
+function renderEpicCard(item) {
+  return `
+    <article class="epic-card">
+      <img src="${escapeAttr(item.image)}" alt="${escapeAttr(item.title)}" loading="lazy">
+      <div>
+        <strong>${escapeHtml(item.title)}</strong>
+        <p>${escapeHtml(item.description || '暂无简介')}</p>
+        <span>${item.endDate ? `${formatDate(item.endDate)} 截止` : '限时免费'}</span>
+      </div>
+      <a href="${escapeAttr(item.storeUrl)}" target="_blank" rel="noreferrer">前往领取</a>
+    </article>
+  `;
+}
+
+function closeListView() {
+  elements.listView.classList.remove('is-open');
+  elements.listView.setAttribute('aria-hidden', 'true');
 }
 
 async function runSearch() {
@@ -329,7 +396,7 @@ function renderSearchResults() {
           <img src="${escapeAttr(item.image || fallbackImage(item.id))}" alt="${escapeAttr(item.name)}">
           <span>
             <strong>${escapeHtml(item.name)}</strong>
-            <small>${priceLine(item.price)} · ${metaText(item)}</small>
+            <small>${stripTags(priceLine(item.price))} · ${metaText(item)}</small>
           </span>
         </button>
       </article>
@@ -340,10 +407,10 @@ function renderSearchResults() {
 }
 
 async function openGameDetail(appId) {
-  state.selectedAppId = appId;
   elements.detailView.classList.add('is-open');
   elements.detailView.setAttribute('aria-hidden', 'false');
   document.body.classList.add('detail-open');
+  history.pushState({ detail: appId }, '', `#app-${appId}`);
   elements.detailContent.innerHTML = `
     <div class="detail-loading">
       <strong>正在加载详情</strong>
@@ -353,16 +420,16 @@ async function openGameDetail(appId) {
 
   try {
     const data = await api('app', { id: appId, ...localeParams() });
+    state.currentDetail = data;
+    state.activeMedia = 0;
     renderDetail(data);
   } catch (error) {
     elements.detailContent.innerHTML = `
       <div class="detail-loading">
-        <button class="detail-back" type="button" data-close-detail>‹</button>
         <strong>详情读取失败</strong>
         <span>${escapeHtml(error.message)}</span>
       </div>
     `;
-    bindDetailActions();
   }
 }
 
@@ -371,12 +438,10 @@ function renderDetail(data) {
   if (!app) {
     elements.detailContent.innerHTML = `
       <div class="detail-loading">
-        <button class="detail-back" type="button" data-close-detail>‹</button>
         <strong>没有可用详情</strong>
         <span>${escapeHtml(data.warning || 'Steam 暂时没有返回详情')}</span>
       </div>
     `;
-    bindDetailActions();
     return;
   }
 
@@ -387,83 +452,51 @@ function renderDetail(data) {
   elements.detailContent.innerHTML = `
     <article class="game-detail">
       <header class="detail-top" style="--detail-bg: url('${escapeAttr(heroImage)}')">
-        <div class="detail-nav">
-          <button class="detail-back" type="button" data-close-detail>‹</button>
-          <strong>${escapeHtml(shortName(app.name, 12))}</strong>
-          <div class="detail-actions">
-            <a href="${escapeAttr(app.storeUrl)}" target="_blank" rel="noreferrer" title="Steam 商店">⇧</a>
-            <button type="button" data-open-search title="搜索"><span class="icon-search light"></span></button>
-            <a href="https://store.steampowered.com/" target="_blank" rel="noreferrer" title="Steam">▭</a>
-          </div>
-        </div>
-        <div class="detail-tools">
-          <span>游戏素材库</span>
-          <span>工具</span>
+        <div class="detail-nav single-action">
+          <button type="button" data-open-search title="搜索"><span class="icon-search light"></span></button>
         </div>
       </header>
 
       <nav class="detail-tabs">
         <button class="is-active" type="button">游戏</button>
-        <button type="button">社区</button>
-        <button type="button">数据库</button>
-        <button type="button">统计</button>
       </nav>
 
-      <section class="media-stage">
-        <img src="${escapeAttr(heroImage)}" alt="${escapeAttr(app.name)}">
-        <span class="media-count">1/13</span>
-        <span class="media-play"></span>
+      <section id="mediaStageWrap">
+        ${renderMediaStage(app, state.activeMedia)}
       </section>
 
-      <section class="detail-price-card">
+      <section class="detail-price-card compact-price">
         <div>
-          <span>券后</span>
+          <span>折后</span>
           <strong>${priceAmount(app.price)}</strong>
         </div>
-        <p>${lowest ? '新历史最低' : '当前价格'} ${lowest ? `剩余 ${discountLeftText()}` : ''}</p>
-        <small>${regularPriceText(app.price)} ${discountOf(app) ? `<b>-${discountOf(app)}%</b>` : ''}</small>
-        <a href="${escapeAttr(app.storeUrl)}" target="_blank" rel="noreferrer">全区价格</a>
+        <p>${lowest ? '历史最低价' : '当前售价'}</p>
+        <a href="${escapeAttr(app.storeUrl)}" target="_blank" rel="noreferrer">Steam</a>
       </section>
 
-      <section class="detail-main-info">
+      <section class="detail-main-info no-score">
         <div>
           <h1>${escapeHtml(app.name)}</h1>
-          <p>${escapeHtml(app.shortDescription || '暂无简介')}</p>
-        </div>
-        <div class="detail-score">
-          <strong>${reviewScore(data.reviews)}</strong>
-          <span>${formatCompact(data.reviews?.total || 0)}人评分</span>
+          <p class="full-description">${escapeHtml(app.detailedDescription || app.shortDescription || '暂无简介')}</p>
         </div>
       </section>
 
       <section class="detail-tags">
         <span>Steam</span>
-        <span>${hasChinese(app) ? '中文' : '多语言'}</span>
         <span>${platformText(app.platforms)}</span>
-        <span class="deck-tag">Steam Deck</span>
         ${app.genres.map((genre) => `<span>${escapeHtml(genre)}</span>`).join('')}
       </section>
 
-      <section class="stat-grid">
+      <section class="stat-grid compact-stats">
         ${statItem(formatNumber(data.players?.current || 0), '当前在线')}
-        ${statItem(lowest ? formatPrice(lowest.final, lowest.currency) : priceAmount(app.price), '史低价格')}
-        ${statItem('趋势', '15日在线趋势')}
+        ${statItem(data.stats?.yesterdayPeak ? formatNumber(data.stats.yesterdayPeak) : '暂无', '昨日峰值在线')}
         ${statItem(positiveRate(data.reviews), '全语言好评率')}
-        ${statItem(formatCompact(Math.max(data.players?.current || 0, 0) * 2), '昨日峰值在线')}
-        ${statItem(`#${rankGuess(app)}`, '全球销量排行')}
-        ${statItem(formatCompact((data.reviews?.total || 0) * 2), '玩家数')}
-        ${statItem('44.6h', '平均游玩时间')}
+        ${statItem(lowest ? formatPrice(lowest.final, lowest.currency) : priceAmount(app.price), '史低价格')}
       </section>
 
-      ${renderPriceHistory(priceHistory, app.price)}
-      ${renderAchievements(data.achievements || [])}
-      ${renderNews(data.news || [])}
-
-      <footer class="buy-bar">
-        <button type="button">♡<span>心愿单</span></button>
-        <div><strong>${discountLeftText()}</strong><span>距折扣结束</span></div>
+      <footer class="buy-bar single-buy">
         <a href="${escapeAttr(app.storeUrl)}" target="_blank" rel="noreferrer">
-          <span>券后</span>${priceAmount(app.price)}
+          <span>折后</span>${priceAmount(app.price)}
         </a>
       </footer>
     </article>
@@ -472,97 +505,62 @@ function renderDetail(data) {
   bindDetailActions();
 }
 
-function renderPriceHistory(history, currentPrice) {
-  const points = history?.points || [];
-  if (!points.length) {
-    return `
-      <section class="detail-section">
-        <div class="section-title-row compact">
-          <h2>价格走势</h2>
-          <span>${escapeHtml(history?.label || '暂无价格历史')}</span>
-        </div>
-        <div class="light-empty">暂无可展示的价格记录</div>
-      </section>
-    `;
-  }
+function renderMediaStage(app, index) {
+  const media = mediaItems(app);
+  const active = media[index] || media[0] || { type: 'image', image: app.image || fallbackImage(app.id), title: app.name };
 
-  const max = Math.max(...points.map((point) => Number(point.final || 0)), Number(currentPrice?.final || 0), 1);
   return `
-    <section class="detail-section">
-      <div class="section-title-row compact">
-        <h2>价格走势</h2>
-        <span>${escapeHtml(history?.label || '价格历史')}</span>
-      </div>
-      <div class="price-chart">
-        ${points.map((point) => {
-          const height = Math.max(12, Math.round((Number(point.final || 0) / max) * 100));
-          return `
-            <div class="price-bar" title="${escapeAttr(formatDateTime(point.time))} · ${escapeAttr(formatPrice(point.final, point.currency))}">
-              <span style="height:${height}%"></span>
-              <small>${escapeHtml(formatShortDate(point.time))}</small>
-            </div>
-          `;
-        }).join('')}
-      </div>
+    <section class="media-stage compact-media">
+      ${active.type === 'video' && active.source
+        ? `<video src="${escapeAttr(active.source)}" poster="${escapeAttr(active.thumbnail || app.image || '')}" controls playsinline preload="metadata"></video>`
+        : `<img src="${escapeAttr(active.image || active.thumbnail || app.image || fallbackImage(app.id))}" alt="${escapeAttr(active.title || app.name)}">`}
     </section>
+    <div class="media-strip">
+      ${media.map((item, mediaIndex) => `
+        <button class="${mediaIndex === index ? 'is-active' : ''}" type="button" data-media-index="${mediaIndex}">
+          <img src="${escapeAttr(item.thumbnail || item.image || app.image || fallbackImage(app.id))}" alt="">
+          ${item.type === 'video' ? '<span></span>' : ''}
+        </button>
+      `).join('')}
+    </div>
   `;
 }
 
-function renderAchievements(items) {
-  if (!items.length) {
-    return '';
-  }
+function mediaItems(app) {
+  const movies = (app.movies || []).map((movie) => ({
+    type: 'video',
+    title: movie.name,
+    thumbnail: movie.thumbnail,
+    source: movie.source
+  })).filter((movie) => movie.thumbnail || movie.source);
+  const screenshots = (app.screenshots || []).map((screenshot) => ({
+    type: 'image',
+    image: screenshot.image,
+    thumbnail: screenshot.image,
+    title: app.name
+  }));
 
-  return `
-    <section class="detail-section">
-      <div class="section-title-row compact">
-        <h2>热门成就</h2>
-      </div>
-      <div class="achievement-list">
-        ${items.map((item) => `
-          <div class="achievement-item">
-            <div>
-              <strong>${escapeHtml(item.name)}</strong>
-              <span>${Number(item.percent || 0).toFixed(1)}%</span>
-            </div>
-            <i><b style="width:${Math.min(Number(item.percent || 0), 100)}%"></b></i>
-          </div>
-        `).join('')}
-      </div>
-    </section>
-  `;
-}
-
-function renderNews(items) {
-  if (!items.length) {
-    return '';
-  }
-
-  return `
-    <section class="detail-section">
-      <div class="section-title-row compact">
-        <h2>最近新闻</h2>
-      </div>
-      <div class="news-list">
-        ${items.map((item) => `
-          <a class="news-item" href="${escapeAttr(item.url)}" target="_blank" rel="noreferrer">
-            <strong>${escapeHtml(item.title)}</strong>
-            <span>${formatDate(item.date)} · ${escapeHtml(item.contents || '')}</span>
-          </a>
-        `).join('')}
-      </div>
-    </section>
-  `;
+  return [...movies, ...screenshots, {
+    type: 'image',
+    image: app.image,
+    thumbnail: app.image,
+    title: app.name
+  }].filter((item) => item.image || item.thumbnail || item.source).slice(0, 12);
 }
 
 function bindDetailActions() {
-  elements.detailContent.querySelectorAll('[data-close-detail]').forEach((button) => {
-    button.addEventListener('click', closeDetail);
-  });
   elements.detailContent.querySelectorAll('[data-open-search]').forEach((button) => {
+    button.addEventListener('click', openSearchPanel);
+  });
+  elements.detailContent.querySelectorAll('[data-media-index]').forEach((button) => {
     button.addEventListener('click', () => {
-      closeDetail();
-      openSearchPanel();
+      state.activeMedia = Number(button.dataset.mediaIndex);
+      const app = state.currentDetail?.app;
+      const wrap = document.querySelector('#mediaStageWrap');
+      if (app && wrap) {
+        wrap.innerHTML = renderMediaStage(app, state.activeMedia);
+        bindDetailActions();
+      }
     });
   });
 }
@@ -578,10 +576,13 @@ function closeSearchPanel() {
   elements.searchPanel.setAttribute('aria-hidden', 'true');
 }
 
-function closeDetail() {
+function closeDetail(updateHistory = true) {
   elements.detailView.classList.remove('is-open');
   elements.detailView.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('detail-open');
+  if (updateHistory && location.hash.startsWith('#app-')) {
+    history.back();
+  }
 }
 
 function scrollToTarget(id) {
@@ -627,11 +628,6 @@ function discountOf(item) {
   return Number(item?.price?.discountPercent || 0);
 }
 
-function discountText(item) {
-  const discount = discountOf(item);
-  return discount ? `${Math.max(1, Math.round((100 - discount) / 10))}折` : '优惠';
-}
-
 function priceLine(price) {
   if (!price || price.final === null || price.final === undefined) {
     return '<span class="price muted">暂无价格</span>';
@@ -656,13 +652,6 @@ function priceAmount(price) {
   return formatPrice(price.final, price.currency);
 }
 
-function regularPriceText(price) {
-  if (!price || !price.initial) {
-    return '';
-  }
-  return `${formatPrice(price.final, price.currency)} ${price.initial > price.final ? formatPrice(price.initial, price.currency) : ''}`;
-}
-
 function metaText(item) {
   const platforms = platformText(item.platforms);
   const score = item.metacritic ? `MC ${item.metacritic}` : '大家都在玩';
@@ -677,10 +666,6 @@ function platformText(platforms = {}) {
   return labels.length ? labels.join('/') : '多平台';
 }
 
-function hasChinese(app) {
-  return [...(app.categories || []), ...(app.genres || [])].some((text) => /中文|简体|繁体/.test(text));
-}
-
 function statItem(value, label) {
   return `
     <div class="stat-item">
@@ -690,34 +675,11 @@ function statItem(value, label) {
   `;
 }
 
-function reviewScore(reviews) {
-  if (!reviews?.score) {
-    return '8.0';
-  }
-  return Number(reviews.score).toFixed(1);
-}
-
 function positiveRate(reviews) {
   if (!reviews?.total) {
     return '暂无';
   }
   return `${Math.round((Number(reviews.positive || 0) / Number(reviews.total || 1)) * 100)}%`;
-}
-
-function rankGuess(app) {
-  const base = Number(app.id || 0) % 500;
-  return base + 1;
-}
-
-function scoreText(item, index) {
-  if (item.metacritic) {
-    return Number(item.metacritic) >= 90 ? '9.9' : `${Math.max(4.6, Number(item.metacritic) / 10).toFixed(1)}`;
-  }
-  return index < 2 ? '9.9' : '4.6';
-}
-
-function discountLeftText() {
-  return '13天';
 }
 
 function formatPrice(value, currency = 'CNY') {
@@ -735,13 +697,6 @@ function formatNumber(value) {
   return new Intl.NumberFormat('zh-CN').format(Number(value || 0));
 }
 
-function formatCompact(value) {
-  return new Intl.NumberFormat('zh-CN', {
-    notation: 'compact',
-    maximumFractionDigits: 1
-  }).format(Number(value || 0));
-}
-
 function formatDate(value) {
   if (!value) {
     return '未知日期';
@@ -751,34 +706,6 @@ function formatDate(value) {
     month: '2-digit',
     day: '2-digit'
   }).format(new Date(value));
-}
-
-function formatShortDate(value) {
-  if (!value) {
-    return '未知';
-  }
-  return new Intl.DateTimeFormat('zh-CN', {
-    month: '2-digit',
-    day: '2-digit'
-  }).format(new Date(value));
-}
-
-function formatDateTime(value) {
-  if (!value) {
-    return '未知时间';
-  }
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  }).format(new Date(value));
-}
-
-function shortName(value, length) {
-  const text = String(value || '');
-  return text.length > length ? `${text.slice(0, length)}...` : text;
 }
 
 function skeletonCards(count, className) {
@@ -793,6 +720,12 @@ function skeletonCards(count, className) {
 
 function fallbackImage(appId) {
   return `/api.php?action=image&src=${encodeURIComponent(`https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`)}`;
+}
+
+function stripTags(value) {
+  const template = document.createElement('template');
+  template.innerHTML = value;
+  return template.content.textContent || '';
 }
 
 function escapeHtml(value) {

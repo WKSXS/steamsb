@@ -12,15 +12,11 @@
       <header class="app-header">
         <div class="header-tabs" aria-label="主导航">
           <button class="header-tab is-active" type="button" data-scroll-target="recommendSection">推荐</button>
-          <button class="header-tab" type="button" data-scroll-target="upcomingSection">榜单</button>
         </div>
         <div class="header-actions">
           <button class="icon-button" id="openSearch" type="button" title="搜索" aria-label="搜索">
             <span class="icon-search"></span>
           </button>
-          <a class="icon-button" href="https://store.steampowered.com/" target="_blank" rel="noreferrer" title="Steam 商店" aria-label="Steam 商店">
-            <span class="icon-mail"></span>
-          </a>
         </div>
       </header>
 
@@ -31,25 +27,15 @@
         </section>
 
         <section class="quick-grid" aria-label="快捷入口">
-          <button class="quick-card" type="button" data-scroll-target="promoSection">
+          <button class="quick-card" type="button" data-open-list="newLows">
             <span>新史低</span>
-            <small>促销精选</small>
+            <small>100款精选</small>
             <i class="quick-icon case"></i>
           </button>
-          <button class="quick-card" type="button" data-search-value="free">
+          <button class="quick-card" type="button" data-open-list="epicFree">
             <span>喜加一</span>
-            <small>免费开玩</small>
+            <small>Epic限免</small>
             <i class="quick-icon gift"></i>
-          </button>
-          <button class="quick-card" type="button" data-scroll-target="upcomingSection">
-            <span>赛事中心</span>
-            <small>热度榜单</small>
-            <i class="quick-icon trophy"></i>
-          </button>
-          <button class="quick-card" type="button" data-scroll-target="recommendSection">
-            <span>游戏库</span>
-            <small>精选推荐</small>
-            <i class="quick-icon diamond"></i>
           </button>
         </section>
 
@@ -87,24 +73,9 @@
       </main>
 
       <nav class="bottom-nav" aria-label="底部导航">
-        <button class="bottom-item" type="button" data-scroll-target="recommendSection">
-          <span class="nav-symbol triangle"></span>
-          <strong>首页</strong>
-        </button>
-        <button class="bottom-item" type="button" data-scroll-target="promoSection">
-          <span class="nav-symbol circle"></span>
-          <strong>热点</strong>
-        </button>
-        <button class="bottom-item add-item" type="button" id="bottomSearch">
-          <span>+</span>
-        </button>
         <button class="bottom-item is-active" type="button" data-scroll-target="upcomingSection">
           <span class="nav-symbol cross"></span>
           <strong>游戏库</strong>
-        </button>
-        <button class="bottom-item" type="button" data-scroll-target="recommendSection">
-          <span class="nav-symbol square"></span>
-          <strong>我</strong>
         </button>
       </nav>
     </div>
@@ -141,6 +112,20 @@
           <strong>正在加载详情</strong>
           <span>Steam 数据由服务器代请求</span>
         </div>
+      </div>
+    </section>
+
+    <section class="list-view" id="listView" aria-hidden="true">
+      <div class="list-scroll">
+        <header class="list-header">
+          <button class="list-back" type="button" id="closeList">‹</button>
+          <div>
+            <strong id="listTitle">列表</strong>
+            <span id="listSubtitle">正在加载</span>
+          </div>
+        </header>
+        <div class="list-content" id="listContent"></div>
+        <div class="pagination" id="pagination"></div>
       </div>
     </section>
 
